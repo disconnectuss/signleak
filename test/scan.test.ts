@@ -132,10 +132,10 @@ describe('scan edge cases', () => {
     ]);
   });
 
-  it('honours .signwatchignore globs', () => {
+  it('honours .signleakignore globs', () => {
     const root = makeRepo();
     writeFiles(root, {
-      '.signwatchignore': '# test fixtures\ntest/fixtures/**\n',
+      '.signleakignore': '# test fixtures\ntest/fixtures/**\n',
       'test/fixtures/key.pem': pemPrivateKey(),
       'config/key.pem': pemPrivateKey(),
     });

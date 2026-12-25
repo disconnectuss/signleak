@@ -119,7 +119,7 @@ function detectInText(fileName: string, text: string): Detection[] {
   return [];
 }
 
-/** Everything signwatch knows about one file. `path` is only used for its name. */
+/** Everything signleak knows about one file. `path` is only used for its name. */
 export function detect(path: string, content: Buffer, now: Date): Detection[] {
   const fileName = posix.basename(path);
   const extension = posix.extname(fileName).toLowerCase();

@@ -1,10 +1,10 @@
 {
-  "name": "signwatch",
+  "name": "signleak",
   "version": "0.1.0",
   "description": "Find leaked app-signing keys, keystores, certificates and provisioning profiles in a repo and its git history — with the exact steps to rotate each one.",
   "type": "module",
   "bin": {
-    "signwatch": "dist/cli.js"
+    "signleak": "dist/cli.js"
   },
   "files": [
     "dist"

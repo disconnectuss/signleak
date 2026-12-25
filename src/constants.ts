@@ -36,4 +36,4 @@ export const SKIPPED_FILE_NAMES = new Set([
   'Podfile.lock',
 ]);
 
-export const IGNORE_FILE_NAME = '.signwatchignore';
+export const IGNORE_FILE_NAME = '.signleakignore';

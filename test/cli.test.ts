@@ -77,7 +77,7 @@ describe('cli', () => {
     ]) {
       const { status, stderr } = run(...args);
       assert.equal(status, 2, args.join(' '));
-      assert.match(stderr, /signwatch --help/);
+      assert.match(stderr, /signleak --help/);
     }
   });
 

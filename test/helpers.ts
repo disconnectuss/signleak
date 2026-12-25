@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 export function makeTempDir(): string {
-  return mkdtempSync(join(tmpdir(), 'signwatch-'));
+  return mkdtempSync(join(tmpdir(), 'signleak-'));
 }
 
 export function writeFiles(root: string, files: Record<string, string | Buffer>): void {

@@ -2,7 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
-First release: `signwatch scan`.
+First release: `signleak scan`.
 
 - Detects Apple `.p8` keys, PEM private keys, PKCS#12 bundles, Android keystores (JKS, JCEKS, PKCS#12),
   Google service-account keys, Expo `credentials.json` passwords, Gradle and `.properties` signing
@@ -11,4 +11,4 @@ First release: `signwatch scan`.
   commit that added them and are grouped across past versions of a file.
 - Rotation steps and official doc links for every rule, adjusted to whether a file is committed,
   untracked or only in history.
-- Text, JSON and SARIF 2.1.0 output; `--fail-on` threshold; `.signwatchignore`.
+- Text, JSON and SARIF 2.1.0 output; `--fail-on` threshold; `.signleakignore`.

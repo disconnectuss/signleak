@@ -16,7 +16,7 @@ type OutputFormat = (typeof OutputFormat)[keyof typeof OutputFormat];
 const FAIL_ON_NONE = 'none';
 const DEFAULT_FAIL_ON: Severity = 'high';
 
-const USAGE = `Usage: signwatch scan [path] [options]
+const USAGE = `Usage: signleak scan [path] [options]
 
 Finds app-signing keys, keystores, certificates and provisioning profiles in a
 repository and its git history, and says how to rotate each one.
@@ -31,7 +31,7 @@ Options:
   -v, --version                    Show the version
 
 Exit codes: 0 nothing at --fail-on level, 1 findings at that level, 2 usage or runtime error.
-Ignore paths with glob patterns in a .signwatchignore file at the repository root.`;
+Ignore paths with glob patterns in a .signleakignore file at the repository root.`;
 
 function readVersion(): string {
   const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
@@ -92,9 +92,9 @@ export function main(argv: string[]): number {
     return failed ? ExitCode.Findings : ExitCode.Clean;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.error(`signwatch: ${message}`);
+    console.error(`signleak: ${message}`);
     if (error instanceof UsageError || (error as { code?: string }).code?.startsWith('ERR_PARSE_ARGS')) {
-      console.error('Run "signwatch --help" for usage.');
+      console.error('Run "signleak --help" for usage.');
     }
     return ExitCode.Error;
   }

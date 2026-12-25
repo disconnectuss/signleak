@@ -44,7 +44,7 @@ function readRegularFile(absolutePath: string): Buffer | undefined {
   }
 }
 
-/** Glob patterns from `.signwatchignore`, one per line; `#` starts a comment. */
+/** Glob patterns from `.signleakignore`, one per line; `#` starts a comment. */
 function loadIgnorePatterns(root: string): string[] {
   const content = readRegularFile(join(root, IGNORE_FILE_NAME));
   if (!content) return [];

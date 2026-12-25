@@ -2,7 +2,7 @@ import { RULES, remediation, type Rule } from '../rules.ts';
 import { Severity, type ScanResult } from '../types.ts';
 
 const SARIF_SCHEMA = 'https://json.schemastore.org/sarif-2.1.0.json';
-const INFORMATION_URI = 'https://github.com/disconnectuss/signwatch';
+const INFORMATION_URI = 'https://github.com/disconnectuss/signleak';
 
 const SARIF_LEVEL: Record<Severity, 'error' | 'warning' | 'note'> = {
   [Severity.Critical]: 'error',
@@ -45,7 +45,7 @@ export function formatSarif(result: ScanResult, version: string): string {
       {
         tool: {
           driver: {
-            name: 'signwatch',
+            name: 'signleak',
             version,
             informationUri: INFORMATION_URI,
             rules: usedRuleIds.map((id) => describeRule(RULES[id])),

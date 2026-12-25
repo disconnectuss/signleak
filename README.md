@@ -1,11 +1,11 @@
-# signwatch
+# signleak
 
 Find leaked **app-signing material** in a repository and its **git history**: Apple `.p8` keys, `.p12`
 certificates, Android keystores, Play service-account keys, signing passwords, provisioning profiles.
-For each finding, signwatch tells you exactly how to rotate it.
+For each finding, signleak tells you exactly how to rotate it.
 
 ```sh
-npx signwatch scan
+npx signleak scan
 ```
 
 ## Why another scanner?
@@ -13,24 +13,24 @@ npx signwatch scan
 General secret scanners match text patterns, so they are a poor fit for signing material:
 
 - **Most of it is binary.** A `.jks`, `.p12` or `.mobileprovision` has no token prefix to match.
-  signwatch reads the formats instead: the JKS magic number, the PKCS#12 ASN.1 structure, and the plist
+  signleak reads the formats instead: the JKS magic number, the PKCS#12 ASN.1 structure, and the plist
   inside the CMS envelope of a profile.
 - **"Rotate the secret" doesn't tell you what to do.** Rotating an Android upload key means asking Play
   Console for an upload key reset. Revoking an Apple distribution certificate leaves App Store apps
   running but stops in-house Enterprise apps from launching. An APNs `.p8` key never expires. Every
   rule comes with the exact steps and links to Apple's and Google's docs.
 - **Templates create false alarms.** Every React Native project commits `debug.keystore` with the
-  password `android`, and every Firebase app has a `google-services.json`. signwatch reports these as
+  password `android`, and every Firebase app has a `google-services.json`. signleak reports these as
   info, not as leaks.
 
-Use signwatch alongside [gitleaks](https://github.com/gitleaks/gitleaks) or
+Use signleak alongside [gitleaks](https://github.com/gitleaks/gitleaks) or
 [TruffleHog](https://github.com/trufflesecurity/trufflehog), not instead of them. Those cover API tokens;
-signwatch covers the signing files and passwords they don't understand.
+signleak covers the signing files and passwords they don't understand.
 
 ## Example
 
 ```text
-$ npx signwatch scan
+$ npx signleak scan
 CRITICAL  android/app/upload.keystore  (deleted, still in git history since 071549f)
   Android signing keystore  [android-keystore]
   The key that signs your Android app. With the upload key (plus its password) someone can upload builds as you; with the app signing key itself they can ship updates that install over your app.
@@ -82,7 +82,7 @@ HIGH      android/gradle.properties:2  (committed)
 ## Usage
 
 ```text
-signwatch scan [path] [options]
+signleak scan [path] [options]
 
   -f, --format <text|json|sarif>   Output format (default: text)
   -o, --output <file>              Write the report to a file instead of stdout
@@ -92,7 +92,7 @@ signwatch scan [path] [options]
 
 Exit codes: `0` nothing at the `--fail-on` level, `1` findings at that level, `2` usage or runtime error.
 
-Run it on a subfolder (`signwatch scan android`) to limit both the working tree and the history check
+Run it on a subfolder (`signleak scan android`) to limit both the working tree and the history check
 to that folder. A folder that isn't a git repo is walked directly, skipping `node_modules`, `Pods` and
 build output.
 
@@ -101,12 +101,12 @@ build output.
 Staged files count as committed, so a pre-commit hook stops a key before it lands:
 
 ```sh
-npx --yes signwatch@0 scan --no-history
+npx --yes signleak@0 scan --no-history
 ```
 
 ### Ignoring files
 
-Add glob patterns, one per line, to a `.signwatchignore` file at the repository root:
+Add glob patterns, one per line, to a `.signleakignore` file at the repository root:
 
 ```gitignore
 # test fixtures with throwaway keys
@@ -119,7 +119,7 @@ Upload the SARIF report, and findings show up in the repository's Security tab a
 pull requests:
 
 ```yaml
-name: signwatch
+name: signleak
 on: [push, pull_request]
 
 permissions:
@@ -127,7 +127,7 @@ permissions:
   security-events: write
 
 jobs:
-  signwatch:
+  signleak:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -136,11 +136,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npx --yes signwatch@0 scan --format sarif --output signwatch.sarif
+      - run: npx --yes signleak@0 scan --format sarif --output signleak.sarif
       - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
-          sarif_file: signwatch.sarif
+          sarif_file: signleak.sarif
 ```
 
 Without `fetch-depth: 0`, checkout makes a shallow clone and the history check sees only the latest
@@ -148,9 +148,9 @@ commit. Code scanning is free on public repositories; private repositories need 
 
 ## Safety
 
-signwatch is meant to run on repositories full of secrets, so it is built to be safe to run:
+signleak is meant to run on repositories full of secrets, so it is built to be safe to run:
 
-- **Zero runtime dependencies.** Nothing gets installed except signwatch itself.
+- **Zero runtime dependencies.** Nothing gets installed except signleak itself.
 - **Never prints secret values.** Output contains paths, line numbers, key IDs and service-account
   emails, never passwords or key material.
 - **No network access.** Keys aren't checked against Apple or Google.
@@ -168,7 +168,7 @@ signwatch is meant to run on repositories full of secrets, so it is built to be 
 
 ## Roadmap
 
-- `signwatch expiry`: one table of expiry dates for local provisioning profiles, keychain
+- `signleak expiry`: one table of expiry dates for local provisioning profiles, keychain
   certificates, keystores and your domains' TLS certificates.
 - A GitHub Action wrapper and a baseline file for accepted findings.
 - Rotation playbooks as Claude Code skills.
