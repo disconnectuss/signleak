@@ -35,6 +35,12 @@
     "sarif"
   ],
   "author": "Fatma Aktas",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/disconnectuss/signleak.git"
+  },
+  "homepage": "https://github.com/disconnectuss/signleak#readme",
+  "bugs": "https://github.com/disconnectuss/signleak/issues",
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^22.20.8",
