@@ -17,6 +17,10 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         # 22 is the floor (type stripping for the tests needs 22.18+); 24 is the current LTS.
         node: [22, 24]
+        # macOS runners are scarce; one Node version there is enough.
+        exclude:
+          - os: macos-latest
+            node: 22
     steps:
       - uses: actions/checkout@v7
         with:
