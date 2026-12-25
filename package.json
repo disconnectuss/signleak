@@ -1,0 +1,44 @@
+{
+  "name": "signwatch",
+  "version": "0.1.0",
+  "description": "Find leaked app-signing keys, keystores, certificates and provisioning profiles in a repo and its git history — with the exact steps to rotate each one.",
+  "type": "module",
+  "bin": {
+    "signwatch": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.ts",
+    "prepack": "npm run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "keywords": [
+    "security",
+    "secrets",
+    "code-signing",
+    "keystore",
+    "p12",
+    "p8",
+    "provisioning-profile",
+    "expo",
+    "react-native",
+    "android",
+    "ios",
+    "sarif"
+  ],
+  "author": "Fatma Aktas",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
+  }
+}
