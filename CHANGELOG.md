@@ -12,3 +12,5 @@ First release: `signleak scan`.
 - Rotation steps and official doc links for every rule, adjusted to whether a file is committed,
   untracked or only in history.
 - Text, JSON and SARIF 2.1.0 output; `--fail-on` threshold; `.signleakignore`.
+- Fails loudly instead of skipping history when git errors (e.g. "dubious ownership" in a container),
+  and warns about shallow clones.

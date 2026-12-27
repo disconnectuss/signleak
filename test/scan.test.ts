@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { symlinkSync } from 'node:fs';
+import { rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { RuleId } from '../src/rules.ts';
@@ -172,5 +172,83 @@ describe('scan edge cases', () => {
         severity: Severity.Critical,
       },
     ]);
+  });
+
+  it('fails instead of skipping history when git itself fails', () => {
+    const root = makeTempDir();
+    writeFiles(root, { '.git': 'not a gitfile\n' });
+    assert.throws(() => scan(root), /git failed/);
+  });
+
+  it('flags a shallow clone, whose history check is incomplete', () => {
+    const origin = makeRepo();
+    writeFiles(origin, { 'a.txt': '1' });
+    commitAll(origin, 'one');
+    writeFiles(origin, { 'a.txt': '2' });
+    commitAll(origin, 'two');
+    const clone = join(makeTempDir(), 'clone');
+    git(origin, 'clone', '-q', '--depth', '1', `file://${origin}`, clone);
+    assert.equal(scan(clone).isShallowClone, true);
+    assert.equal(scan(origin).isShallowClone, false);
+  });
+});
+
+describe('scan with uncommitted changes', () => {
+  const PASSWORD = 'MYAPP_UPLOAD_STORE_PASSWORD=hunter2\n';
+  const commitFiles = (files: Record<string, string>) => {
+    const root = makeRepo();
+    writeFiles(root, files);
+    commitAll(root, 'files');
+    return root;
+  };
+
+  it('still reports a committed password edited out locally', () => {
+    const root = commitFiles({ 'gradle.properties': PASSWORD });
+    writeFiles(root, { 'gradle.properties': 'org.gradle.jvmargs=-Xmx2048m\n' });
+    assert.deepEqual(summarize(scan(root).findings), [
+      {
+        ruleId: RuleId.SigningPassword,
+        path: 'gradle.properties',
+        status: FileStatus.Tracked,
+        severity: Severity.High,
+      },
+    ]);
+  });
+
+  it('still reports a committed key deleted locally', () => {
+    const root = commitFiles({ 'AuthKey_AB12CD34EF.p8': pemPrivateKey() });
+    rmSync(join(root, 'AuthKey_AB12CD34EF.p8'));
+    assert.deepEqual(summarize(scan(root).findings), [
+      {
+        ruleId: RuleId.AppleAuthKey,
+        path: 'AuthKey_AB12CD34EF.p8',
+        status: FileStatus.Tracked,
+        severity: Severity.Critical,
+      },
+    ]);
+  });
+
+  it('reports a password added by an uncommitted edit as not committed yet', () => {
+    const root = commitFiles({ 'gradle.properties': 'org.gradle.jvmargs=-Xmx2048m\n' });
+    writeFiles(root, { 'gradle.properties': PASSWORD });
+    assert.deepEqual(summarize(scan(root).findings), [
+      {
+        ruleId: RuleId.SigningPassword,
+        path: 'gradle.properties',
+        status: FileStatus.Modified,
+        severity: Severity.Medium,
+      },
+    ]);
+  });
+
+  it('reports a leak in both the committed and the edited copy once, as committed', () => {
+    const root = commitFiles({ 'gradle.properties': PASSWORD });
+    writeFiles(root, { 'gradle.properties': `# edited\n${PASSWORD}` });
+    const result = scan(root);
+    assert.deepEqual(
+      result.findings.map((finding) => finding.status),
+      [FileStatus.Tracked],
+    );
+    assert.equal(result.filesScanned, 1);
   });
 });

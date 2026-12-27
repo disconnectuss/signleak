@@ -35,6 +35,12 @@ describe('remediation', () => {
     assert.deepEqual(steps, ['Add it to .gitignore, or move it out of the repo.']);
   });
 
+  it('asks to undo an uncommitted edit, not to ignore a tracked file', () => {
+    const { note, steps } = remediation(finding(RuleId.SigningPassword, FileStatus.Modified));
+    assert.match(note ?? '', /not committed yet/);
+    assert.doesNotMatch(steps.join(' '), /gitignore/);
+  });
+
   it('keeps the plain advice for non-secrets', () => {
     const { note, steps } = remediation(finding(RuleId.FirebaseConfig, FileStatus.Tracked));
     assert.equal(note, undefined);

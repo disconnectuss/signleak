@@ -78,6 +78,11 @@ export function main(argv: string[]): number {
     const failOn = oneOf(values['fail-on'], [...SEVERITY_ORDER, FAIL_ON_NONE], '--fail-on');
 
     const result = scan(target, { history: !values['no-history'] });
+    if (result.isShallowClone) {
+      console.error(
+        'signleak: warning: shallow clone, so older commits were not checked. In GitHub Actions, set fetch-depth: 0 on actions/checkout.',
+      );
+    }
 
     const report: Record<OutputFormat, () => string> = {
       [OutputFormat.Text]: () =>

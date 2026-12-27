@@ -21,6 +21,8 @@ export const FileStatus = {
   Tracked: 'tracked',
   /** Neither committed nor ignored: one `git add .` away from a leak. */
   Untracked: 'untracked',
+  /** Added by an uncommitted edit to a tracked file. */
+  Modified: 'modified',
   /** Gone from the working tree but still in git history, so in every clone. */
   History: 'history',
   /** The scanned folder is not a git repository. */
@@ -50,6 +52,8 @@ export interface Finding extends Detection {
 export interface ScanResult {
   root: string;
   isGitRepo: boolean;
+  /** The history check ran on a shallow clone, so older commits were not checked. */
+  isShallowClone: boolean;
   filesScanned: number;
   historyObjectsScanned: number;
   findings: Finding[];

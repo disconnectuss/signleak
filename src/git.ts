@@ -10,6 +10,8 @@ function git(cwd: string, args: string[], input?: string): Buffer {
     cwd,
     maxBuffer: GIT_MAX_BUFFER,
     stdio: ['pipe', 'pipe', 'pipe'],
+    // English messages, so findRepoRoot can tell "not a repository" from real failures.
+    env: { ...process.env, LC_ALL: 'C' },
     ...(input !== undefined && { input }),
   });
 }
@@ -22,13 +24,25 @@ function pathspec(prefix: string): string[] {
   return prefix ? ['--', prefix] : [];
 }
 
-/** The repository root containing `directory`, or undefined when git is missing or it isn't a repo. */
+/**
+ * The repository root containing `directory`, or undefined when git is missing or it isn't a repo.
+ * Any other git failure (e.g. "dubious ownership" in a CI container) throws: silently falling back
+ * to a folder scan would skip the history check and report a leaky repo as clean.
+ */
 export function findRepoRoot(directory: string): string | undefined {
   try {
     return git(directory, ['rev-parse', '--show-toplevel']).toString('utf8').trim();
-  } catch {
-    return undefined;
+  } catch (error) {
+    const { code, stderr } = error as { code?: string; stderr?: Buffer };
+    const message = stderr?.toString('utf8').trim() ?? '';
+    if (code === 'ENOENT' || message.includes('not a git repository')) return undefined;
+    throw new Error(`git failed in ${directory}: ${message || String(error)}`);
   }
+}
+
+/** A clone made with --depth (the actions/checkout default) has only part of the history. */
+export function isShallowRepository(root: string): boolean {
+  return git(root, ['rev-parse', '--is-shallow-repository']).toString('utf8').trim() === 'true';
 }
 
 /**
@@ -45,6 +59,11 @@ export function listTrackedFiles(root: string, prefix: string): Map<string, stri
     files.set(entry.slice(tab + 1), blob);
   }
   return files;
+}
+
+/** Tracked files whose working copy differs from the index: unstaged edits and deletions. */
+export function listChangedFiles(root: string, prefix: string): Set<string> {
+  return new Set(splitNul(git(root, ['ls-files', '--modified', '-z', ...pathspec(prefix)])));
 }
 
 /** Files that are neither tracked nor ignored. */

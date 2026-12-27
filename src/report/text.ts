@@ -20,6 +20,8 @@ function statusLabel(finding: Finding): string {
       return 'committed';
     case FileStatus.Untracked:
       return 'not committed, not ignored';
+    case FileStatus.Modified:
+      return 'uncommitted edit';
     case FileStatus.History:
       return finding.commit ? `deleted, still in git history since ${finding.commit}` : 'deleted, still in git history';
     case FileStatus.Filesystem:

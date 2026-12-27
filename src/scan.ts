@@ -1,10 +1,12 @@
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, matchesGlob, posix, relative, sep } from 'node:path';
 import { IGNORE_FILE_NAME, MAX_FILE_BYTES, SKIPPED_DIRECTORIES, SKIPPED_FILE_NAMES } from './constants.ts';
 import { HISTORY_CANDIDATE, detect } from './detect/index.ts';
 import {
   findIntroducingCommit,
   findRepoRoot,
+  isShallowRepository,
+  listChangedFiles,
   listCommitOrder,
   listHistoryBlobs,
   listTrackedFiles,
@@ -29,8 +31,14 @@ export interface ScanOptions {
   now?: Date;
 }
 
+const findingKey = (finding: Finding) => `${finding.ruleId}\0${finding.path}`;
+
 function toPosix(path: string): string {
   return path.split(sep).join('/');
+}
+
+function withinSizeLimit(content: Buffer | undefined): Buffer | undefined {
+  return content && content.length <= MAX_FILE_BYTES ? content : undefined;
 }
 
 /** Reads a regular file, or returns undefined for symlinks, directories, oversized or vanished files. */
@@ -58,7 +66,8 @@ function loadIgnorePatterns(root: string): string[] {
 function toFinding(detection: Detection, path: string, status: FileStatus): Finding {
   let severity = detection.severity ?? RULES[detection.ruleId].severity;
   // Not committed yet: a near miss, not a leak. Still worth fixing before the next `git add .`.
-  if (status === FileStatus.Untracked && isAtLeast(severity, Severity.High)) severity = Severity.Medium;
+  const committed = status !== FileStatus.Untracked && status !== FileStatus.Modified;
+  if (!committed && isAtLeast(severity, Severity.High)) severity = Severity.Medium;
   return { ...detection, severity, path, status };
 }
 
@@ -91,7 +100,7 @@ function scanHistory(
     (path) => HISTORY_CANDIDATE.test(path) && !isIgnored(path),
     knownBlobs,
   );
-  const reported = new Set(currentFindings.map((finding) => `${finding.ruleId}\0${finding.path}`));
+  const reported = new Set(currentFindings.map(findingKey));
   const groups = new Map<string, Map<string, Finding>>();
   let objectsScanned = 0;
   for (const [blob, content] of readBlobs(repoRoot, [...candidates.keys()])) {
@@ -99,7 +108,7 @@ function scanHistory(
     const path = candidates.get(blob) ?? blob;
     for (const detection of detect(path, content, now)) {
       const finding = toFinding(detection, path, FileStatus.History);
-      const key = `${finding.ruleId}\0${path}`;
+      const key = findingKey(finding);
       // Info-level notes about files that no longer exist are noise.
       if (finding.severity === Severity.Info || reported.has(key)) continue;
       const versions = groups.get(key) ?? new Map<string, Finding>();
@@ -125,6 +134,7 @@ function walk(directory: string, onFile: (absolutePath: string) => void): void {
 
 export function scan(target: string, options: ScanOptions = {}): ScanResult {
   const now = options.now ?? new Date();
+  if (!existsSync(target)) throw new Error(`${target} does not exist`);
   // realpath so the relative path below matches git's (macOS: /var → /private/var).
   const directory = realpathSync(target);
   if (!statSync(directory).isDirectory()) throw new Error(`${target} is not a directory`);
@@ -133,15 +143,16 @@ export function scan(target: string, options: ScanOptions = {}): ScanResult {
   const ignorePatterns = loadIgnorePatterns(root);
   const isIgnored = (path: string) => ignorePatterns.some((pattern) => matchesGlob(path, pattern));
 
-  const findings: Finding[] = [];
-  let filesScanned = 0;
+  let findings: Finding[] = [];
+  const scannedPaths = new Set<string>();
   let historyObjectsScanned = 0;
+  let isShallowClone = false;
 
   const scanFile = (path: string, status: FileStatus, read: () => Buffer | undefined) => {
     if (isIgnored(path) || SKIPPED_FILE_NAMES.has(posix.basename(path))) return;
     const content = read();
     if (!content) return;
-    filesScanned++;
+    scannedPaths.add(path);
     for (const detection of detect(path, content, now)) findings.push(toFinding(detection, path, status));
   };
 
@@ -152,14 +163,30 @@ export function scan(target: string, options: ScanOptions = {}): ScanResult {
   } else {
     const prefix = toPosix(relative(repoRoot, directory));
     const tracked = listTrackedFiles(repoRoot, prefix);
-    for (const path of tracked.keys()) {
-      scanFile(path, FileStatus.Tracked, () => readRegularFile(join(repoRoot, path)));
+    // A key deleted or edited out locally is still committed until that change is committed too,
+    // so for those files the index copy is scanned, and the working copy only for what is new.
+    const changed = listChangedFiles(repoRoot, prefix);
+    const indexCopies = readBlobs(
+      repoRoot,
+      [...changed].flatMap((path) => tracked.get(path) ?? []),
+    );
+    for (const [path, blob] of tracked) {
+      const workingCopy = () => readRegularFile(join(repoRoot, path));
+      if (changed.has(path)) {
+        scanFile(path, FileStatus.Tracked, () => withinSizeLimit(indexCopies.get(blob)));
+        scanFile(path, FileStatus.Modified, workingCopy);
+      } else {
+        scanFile(path, FileStatus.Tracked, workingCopy);
+      }
     }
     for (const path of listUntrackedFiles(repoRoot, prefix)) {
       scanFile(path, FileStatus.Untracked, () => readRegularFile(join(repoRoot, path)));
     }
+    const committed = new Set(findings.filter((f) => f.status === FileStatus.Tracked).map(findingKey));
+    findings = findings.filter((f) => f.status !== FileStatus.Modified || !committed.has(findingKey(f)));
 
     if (options.history ?? true) {
+      isShallowClone = isShallowRepository(repoRoot);
       const history = scanHistory(repoRoot, prefix, new Set(tracked.values()), findings, isIgnored, now);
       findings.push(...history.findings);
       historyObjectsScanned = history.objectsScanned;
@@ -172,5 +199,12 @@ export function scan(target: string, options: ScanOptions = {}): ScanResult {
       a.path.localeCompare(b.path) ||
       (a.line ?? 0) - (b.line ?? 0),
   );
-  return { root, isGitRepo: repoRoot !== undefined, filesScanned, historyObjectsScanned, findings };
+  return {
+    root,
+    isGitRepo: repoRoot !== undefined,
+    isShallowClone,
+    filesScanned: scannedPaths.size,
+    historyObjectsScanned,
+    findings,
+  };
 }

@@ -67,6 +67,23 @@ describe('cli', () => {
     assert.equal(runResult.results[0].locations[0].physicalLocation.region.startLine, 1);
   });
 
+  it('writes SARIF paths as URIs', () => {
+    const root = repoWith({ 'My App/#1 key.pem': pemPrivateKey() });
+    const sarif = JSON.parse(run('scan', root, '--format', 'sarif').stdout);
+    assert.equal(
+      sarif.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri,
+      'My%20App/%231%20key.pem',
+    );
+  });
+
+  it('warns on stderr about a shallow clone, keeping stdout clean', () => {
+    const clone = join(makeTempDir(), 'clone');
+    spawnSync('git', ['clone', '-q', '--depth', '1', `file://${leaky}`, clone]);
+    const { stdout, stderr } = run('scan', clone, '--format', 'json');
+    assert.match(stderr, /shallow clone.*fetch-depth: 0/);
+    assert.equal(JSON.parse(stdout).isShallowClone, true);
+  });
+
   it('exits 2 with a hint on bad usage', () => {
     for (const args of [
       ['scan', '--format', 'xml'],
@@ -84,7 +101,7 @@ describe('cli', () => {
   it('exits 2 when the path does not exist', () => {
     const { status, stderr } = run('scan', join(makeTempDir(), 'missing'));
     assert.equal(status, 2);
-    assert.match(stderr, /no such file or directory/);
+    assert.match(stderr, /does not exist/);
   });
 
   it('exits 2 when the path is a file', () => {

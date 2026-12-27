@@ -68,7 +68,7 @@ export function formatSarif(result: ScanResult, version: string): string {
             locations: [
               {
                 physicalLocation: {
-                  artifactLocation: { uri: finding.path },
+                  artifactLocation: { uri: finding.path.split('/').map(encodeURIComponent).join('/') },
                   ...(finding.line && { region: { startLine: finding.line } }),
                 },
               },

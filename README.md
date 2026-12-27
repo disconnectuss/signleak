@@ -71,7 +71,10 @@ HIGH      android/gradle.properties:2  (committed)
 
 ### Where the file is changes the advice
 
-- **Committed:** rotate the credential, then remove it from the repo.
+- **Committed:** rotate the credential, then remove it from the repo. A file you deleted or edited
+  locally still counts as committed until that change is committed too, so the committed copy is checked.
+- **Uncommitted edit to a tracked file:** reported as medium. Nothing to rotate yet; take the value out
+  before you commit.
 - **Untracked and not ignored:** reported as medium, because it is one `git add .` away from a leak.
   Nothing to rotate yet; add it to `.gitignore`.
 - **Deleted but still in history:** reported with the commit that added it. Past versions of the same
@@ -143,8 +146,8 @@ jobs:
           sarif_file: signleak.sarif
 ```
 
-Without `fetch-depth: 0`, checkout makes a shallow clone and the history check sees only the latest
-commit. Code scanning is free on public repositories; private repositories need GitHub Code Security.
+Without `fetch-depth: 0`, checkout makes a shallow clone: the history check then sees only the latest
+commit, and signleak prints a warning on stderr. Code scanning is free on public repositories; private repositories need GitHub Code Security.
 
 ## Safety
 

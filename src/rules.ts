@@ -207,6 +207,11 @@ export function remediation(finding: Finding): Remediation {
         note: 'Not committed yet, so there is nothing to rotate unless the file was shared some other way.',
         steps: ['Add it to .gitignore, or move it out of the repo.'],
       };
+    case FileStatus.Modified:
+      return {
+        note: 'Added by an edit that is not committed yet, so there is nothing to rotate.',
+        steps: ['Take it out of the file before you commit; read it from an environment variable or CI secret.'],
+      };
     case FileStatus.History:
       return {
         note: 'No longer in the current files, but still in git history, so in every clone and fork. Rotate first.',
