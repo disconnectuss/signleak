@@ -153,9 +153,10 @@ export function findIntroducingCommits(root: string, blobs: Set<string>): Map<st
     }
   }
   // --no-abbrev also lengthens %h, so short hashes are resolved separately, once per commit.
+  // Through stdin: thousands of hashes as arguments would hit the OS argument limit.
   const hashes = [...new Set([...found.values()].map(({ hash }) => hash))];
   if (hashes.length === 0) return commits;
-  const shortHashes = git(root, ['log', '--no-walk=unsorted', '--format=%h', ...hashes])
+  const shortHashes = git(root, ['log', '--no-walk=unsorted', '--stdin', '--format=%h'], `${hashes.join('\n')}\n`)
     .toString('utf8')
     .trim()
     .split('\n');
