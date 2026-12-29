@@ -12,5 +12,11 @@ First release: `signleak scan`.
 - Rotation steps and official doc links for every rule, adjusted to whether a file is committed,
   untracked or only in history.
 - Text, JSON and SARIF 2.1.0 output; `--fail-on` threshold; `.signleakignore`.
+- Reads every file version in history, not only signing-looking file names, so a deleted `id_rsa`,
+  `release.ks` or key pasted into a `.js` file is found too. Finding the commit that added a leak takes
+  one `git log` pass instead of one per version.
+- `.ks` files are Android keystores; `*****` (the React Native docs placeholder) isn't a password.
+- A crafted PEM header no longer makes the scan hang (exponential regex backtracking), and a profile with
+  an unparseable expiry date no longer aborts it.
 - Fails loudly instead of skipping history when git errors (e.g. "dubious ownership" in a container),
   and warns about shallow clones.

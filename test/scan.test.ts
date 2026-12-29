@@ -116,6 +116,22 @@ describe('scan edge cases', () => {
     assert.equal(findings[0]?.detail, 'in 3 past versions');
   });
 
+  it('finds deleted keys in history whatever the file is called', () => {
+    const root = makeRepo();
+    writeFiles(root, {
+      id_rsa: pemPrivateKey(),
+      'android/release.ks': jksBytes(),
+      'scripts/sign.js': `const key = \`${pemPrivateKey()}\`;\n`,
+    });
+    commitAll(root, 'add');
+    git(root, 'rm', '-rq', '.');
+    commitAll(root, 'remove');
+    assert.deepEqual(
+      scan(root).findings.map(({ path, status }) => `${path} ${status}`),
+      ['android/release.ks history', 'id_rsa history', 'scripts/sign.js history'],
+    );
+  });
+
   it('does not repeat history findings for a file that still has the same leak', () => {
     const root = makeRepo();
     writeFiles(root, { 'gradle.properties': 'MYAPP_UPLOAD_STORE_PASSWORD=one\n' });

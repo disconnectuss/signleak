@@ -163,9 +163,8 @@ signleak is meant to run on repositories full of secrets, so it is built to be s
 
 ## Limitations
 
-- The history check reads files whose names look like signing files or their config (`.p8`, `.p12`,
-  `.jks`, `.keystore`, `.pem`, `.key`, `.json`, Gradle, `.properties`, `.env`), up to 1 MB each. In
-  the working tree every file is checked by content.
+- The history check reads every past file version up to 1 MB (working-tree files up to 5 MB), skipping
+  lockfiles and `node_modules`.
 - Encrypted files (fastlane match, git-crypt) are not decrypted, so they aren't reported.
 - Tested on macOS and Linux.
 

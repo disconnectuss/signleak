@@ -49,6 +49,13 @@ describe('keys', () => {
     assert.deepEqual(ruleIds('server.key', privateKey), [RuleId.PrivateKey]);
   });
 
+  it('stays fast on a crafted header that used to backtrack exponentially', () => {
+    const start = performance.now();
+    assert.deepEqual(ruleIds('x.pem', `-----BEGIN PRIVATE KEY-----${'a:'.repeat(10_000)}!`), []);
+    assert.deepEqual(ruleIds('x.pem', `-----BEGIN PRIVATE KEY-----a:${' '.repeat(100_000)}x`), []);
+    assert.ok(performance.now() - start < 1000);
+  });
+
   it('ignores public keys and certificates', () => {
     assert.deepEqual(ruleIds('cert.pem', '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n'), []);
     assert.deepEqual(ruleIds('key.pub', '-----BEGIN PUBLIC KEY-----\nMFkw\n-----END PUBLIC KEY-----\n'), []);
@@ -95,6 +102,7 @@ describe('keystores and bundles', () => {
       assert.deepEqual(ruleIds('ios/dist.p12', p12), [RuleId.Pkcs12Bundle]);
       // keytool has written PKCS#12 by default since Java 9.
       assert.deepEqual(ruleIds('android/app/upload.jks', p12), [RuleId.AndroidKeystore]);
+      assert.deepEqual(ruleIds('android/app/release.ks', p12), [RuleId.AndroidKeystore]);
     },
   );
 });
@@ -133,6 +141,7 @@ describe('passwords', () => {
       'android.injected.signing.key.password=hunter2',
       'MYAPP_UPLOAD_KEY_PASSWORD=',
       'storePassword=${STORE_PASSWORD}',
+      'MYAPP_UPLOAD_KEY_PASSWORD=*****',
       '# storePassword=commented',
     ].join('\n');
     const lines = detect('android/gradle.properties', Buffer.from(properties), NOW).map((d) => d.line);

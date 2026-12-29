@@ -1,14 +1,20 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, matchesGlob, posix, relative, sep } from 'node:path';
-import { IGNORE_FILE_NAME, MAX_FILE_BYTES, SKIPPED_DIRECTORIES, SKIPPED_FILE_NAMES } from './constants.ts';
-import { HISTORY_CANDIDATE, detect } from './detect/index.ts';
 import {
-  findIntroducingCommit,
+  HISTORY_READ_BATCH,
+  IGNORE_FILE_NAME,
+  MAX_FILE_BYTES,
+  SKIPPED_DIRECTORIES,
+  SKIPPED_FILE_NAMES,
+} from './constants.ts';
+import { detect } from './detect/index.ts';
+import {
+  findIntroducingCommits,
   findRepoRoot,
   isShallowRepository,
   listChangedFiles,
-  listCommitOrder,
   listHistoryBlobs,
+  type IntroducingCommit,
   listTrackedFiles,
   listUntrackedFiles,
   readBlobs,
@@ -72,10 +78,9 @@ function toFinding(detection: Detection, path: string, status: FileStatus): Find
 }
 
 /** The finding from the earliest-committed blob, annotated with its commit and the number of versions. */
-function oldestVersion(repoRoot: string, versions: Map<string, Finding>, commitOrder: Map<string, number>): Finding {
-  const position = (hash: string | undefined) => (hash === undefined ? Infinity : (commitOrder.get(hash) ?? Infinity));
-  const dated = [...versions].map(([blob, finding]) => ({ finding, commit: findIntroducingCommit(repoRoot, blob) }));
-  dated.sort((a, b) => position(a.commit?.hash) - position(b.commit?.hash));
+function oldestVersion(versions: Map<string, Finding>, commits: Map<string, IntroducingCommit>): Finding {
+  const dated = [...versions].map(([blob, finding]) => ({ finding, commit: commits.get(blob) }));
+  dated.sort((a, b) => (a.commit?.position ?? Infinity) - (b.commit?.position ?? Infinity));
   const { finding, commit } = dated[0]!;
   const detail = [finding.detail, versions.size > 1 && `in ${versions.size} past versions`].filter(Boolean).join('; ');
   return { ...finding, ...(detail && { detail }), ...(commit && { commit: commit.shortHash }) };
@@ -94,32 +99,34 @@ function scanHistory(
   isIgnored: (path: string) => boolean,
   now: Date,
 ): { findings: Finding[]; objectsScanned: number } {
-  const candidates = listHistoryBlobs(
-    repoRoot,
-    prefix,
-    (path) => HISTORY_CANDIDATE.test(path) && !isIgnored(path),
-    knownBlobs,
-  );
+  // Every blob is read, like the working tree: a key in id_rsa, release.ks or a .js file is a leak too.
+  const candidates = listHistoryBlobs(repoRoot, prefix, (path) => !isIgnored(path), knownBlobs);
   const reported = new Set(currentFindings.map(findingKey));
   const groups = new Map<string, Map<string, Finding>>();
+  const ids = [...candidates.keys()];
   let objectsScanned = 0;
-  for (const [blob, content] of readBlobs(repoRoot, [...candidates.keys()])) {
-    objectsScanned++;
-    const path = candidates.get(blob) ?? blob;
-    for (const detection of detect(path, content, now)) {
-      const finding = toFinding(detection, path, FileStatus.History);
-      const key = findingKey(finding);
-      // Info-level notes about files that no longer exist are noise.
-      if (finding.severity === Severity.Info || reported.has(key)) continue;
-      const versions = groups.get(key) ?? new Map<string, Finding>();
-      if (!versions.has(blob)) versions.set(blob, finding);
-      groups.set(key, versions);
+  for (let start = 0; start < ids.length; start += HISTORY_READ_BATCH) {
+    for (const [blob, content] of readBlobs(repoRoot, ids.slice(start, start + HISTORY_READ_BATCH))) {
+      objectsScanned++;
+      const path = candidates.get(blob) ?? blob;
+      for (const detection of detect(path, content, now)) {
+        const finding = toFinding(detection, path, FileStatus.History);
+        const key = findingKey(finding);
+        // Info-level notes about files that no longer exist are noise.
+        if (finding.severity === Severity.Info || reported.has(key)) continue;
+        const versions = groups.get(key) ?? new Map<string, Finding>();
+        if (!versions.has(blob)) versions.set(blob, finding);
+        groups.set(key, versions);
+      }
     }
   }
   if (groups.size === 0) return { findings: [], objectsScanned };
-  const commitOrder = listCommitOrder(repoRoot);
+  const commits = findIntroducingCommits(
+    repoRoot,
+    new Set([...groups.values()].flatMap((versions) => [...versions.keys()])),
+  );
   return {
-    findings: [...groups.values()].map((versions) => oldestVersion(repoRoot, versions, commitOrder)),
+    findings: [...groups.values()].map((versions) => oldestVersion(versions, commits)),
     objectsScanned,
   };
 }

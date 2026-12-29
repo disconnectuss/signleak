@@ -117,19 +117,51 @@ export function readBlobs(root: string, ids: string[]): Map<string, Buffer> {
   return blobs;
 }
 
-/** The oldest commit that contains `blob`, i.e. where that file content was added. */
-export function findIntroducingCommit(root: string, blob: string): { hash: string; shortHash: string } | undefined {
-  try {
-    const output = git(root, ['log', '--all', '--reverse', '--format=%H %h', `--find-object=${blob}`]);
-    const [hash, shortHash] = output.toString('utf8').split('\n')[0]?.split(' ') ?? [];
-    return hash && shortHash ? { hash, shortHash } : undefined;
-  } catch {
-    return undefined;
-  }
+export interface IntroducingCommit {
+  shortHash: string;
+  /** Position in topological order, oldest first, so commits made in the same second still sort correctly. */
+  position: number;
 }
 
-/** Every commit's position, oldest first. Topological, so commits made in the same second still sort correctly. */
-export function listCommitOrder(root: string): Map<string, number> {
-  const hashes = git(root, ['rev-list', '--all', '--topo-order', '--reverse']).toString('utf8').split('\n');
-  return new Map(hashes.filter(Boolean).map((hash, index) => [hash, index]));
+/**
+ * The oldest commit that added each of `blobs`, found in one pass over the history
+ * (a `git log --find-object` per blob is slow when a file has hundreds of versions).
+ */
+export function findIntroducingCommits(root: string, blobs: Set<string>): Map<string, IntroducingCommit> {
+  const commits = new Map<string, IntroducingCommit>();
+  const output = git(root, [
+    'log',
+    '--all',
+    '--topo-order',
+    '--reverse',
+    '--root',
+    '--no-renames',
+    '--raw',
+    '--no-abbrev',
+    '--format=commit %H',
+  ]);
+  const found = new Map<string, { hash: string; position: number }>();
+  let current: { hash: string; position: number } | undefined;
+  let position = 0;
+  for (const line of output.toString('utf8').split('\n')) {
+    if (line.startsWith('commit ')) {
+      current = { hash: line.slice('commit '.length), position: position++ };
+    } else if (line.startsWith(':') && current) {
+      // ":<old mode> <new mode> <old blob> <new blob> <status>\t<path>"
+      const blob = line.split(' ')[3];
+      if (blob && blobs.has(blob) && !found.has(blob)) found.set(blob, current);
+    }
+  }
+  // --no-abbrev also lengthens %h, so short hashes are resolved separately, once per commit.
+  const hashes = [...new Set([...found.values()].map(({ hash }) => hash))];
+  if (hashes.length === 0) return commits;
+  const shortHashes = git(root, ['log', '--no-walk=unsorted', '--format=%h', ...hashes])
+    .toString('utf8')
+    .trim()
+    .split('\n');
+  const shortHashOf = new Map(hashes.map((hash, index) => [hash, shortHashes[index] ?? hash]));
+  for (const [blob, { hash, position }] of found) {
+    commits.set(blob, { shortHash: shortHashOf.get(hash) ?? hash, position });
+  }
+  return commits;
 }

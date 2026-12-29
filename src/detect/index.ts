@@ -7,13 +7,16 @@ import { isBinary, isJavaKeystore, isPkcs12 } from './sniff.ts';
 
 // The header must be followed by key material, so "-----BEGIN PRIVATE KEY-----\n..." placeholders in
 // docs and .env.example files don't count. Legacy encrypted PEM has "Proc-Type:" lines in between;
-// keys inside JSON or .env values use a literal "\n".
+// keys inside JSON or .env values use a literal "\n". A "Name: value" line must run to its line break,
+// so there is only one way to match it: otherwise "a:a:a:..." backtracks exponentially.
 const PEM_PRIVATE_KEY =
-  /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----(?:\s|\\n|[A-Za-z-]+:[^\n\\]*)*[A-Za-z0-9+/=]{40}/;
+  /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----(?:\s|\\n|[A-Za-z-]+:[^\n\\]*(?:\n|\\n))*[A-Za-z0-9+/=]{40}/;
 // The well-known password of Android's debug keystore, set in every React Native template.
 const DEBUG_KEYSTORE_PASSWORD = 'android';
+// "${VAR}", "<your password>" and the "*****" from the React Native signing docs.
+const PASSWORD_PLACEHOLDER = /^(?:\$\{|<|\*+$)/;
 const APPLE_KEY_FILE_NAME = /^AuthKey_([A-Z0-9]{10})\.p8$/;
-const KEYSTORE_EXTENSIONS = new Set(['.jks', '.keystore']);
+const KEYSTORE_EXTENSIONS = new Set(['.jks', '.keystore', '.ks']);
 const PROFILE_EXTENSIONS = new Set(['.mobileprovision', '.provisionprofile']);
 const FIREBASE_CONFIG_FILE_NAMES = new Set(['google-services.json', 'GoogleService-Info.plist']);
 const GRADLE_FILE_NAME = /\.gradle(?:\.kts)?$/;
@@ -25,10 +28,6 @@ const PROPERTIES_PASSWORD = /^\s*[\w.-]*(?:store|key)[._-]?password\s*[=:]\s*(\S
 const EAS_PASSWORD_FIELD = /"(?:keystorePassword|keyPassword|password)"\s*:\s*"[^"]+"/;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** File names worth reading when walking git history; detect() makes the actual decision. */
-export const HISTORY_CANDIDATE =
-  /\.(?:p8|p12|pfx|jks|keystore|pem|key|mobileprovision|provisionprofile|json|gradle|kts|properties)$|(?:^|\/)\.env(?:\.|$)/i;
 
 function lineAt(text: string, index: number): number {
   let line = 1;
@@ -99,8 +98,8 @@ function detectInText(fileName: string, text: string): Detection[] {
     const detections: Detection[] = [];
     text.split('\n').forEach((line, index) => {
       const value = passwordPattern.exec(line)?.at(-1)?.trim();
-      // Skip "${VAR}" and "<your password>" placeholders; real values never reach the output.
-      if (value && value !== DEBUG_KEYSTORE_PASSWORD && !value.startsWith('${') && !value.startsWith('<')) {
+      // Real values never reach the output.
+      if (value && value !== DEBUG_KEYSTORE_PASSWORD && !PASSWORD_PLACEHOLDER.test(value)) {
         detections.push({ ruleId: RuleId.SigningPassword, line: index + 1 });
       }
     });

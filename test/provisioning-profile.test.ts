@@ -31,6 +31,17 @@ describe('parseProvisioningProfile', () => {
     assert.equal(kindOf({ extraKeys: '<key>ProvisionsAllDevices</key><true/>' }), ProfileKind.Enterprise);
   });
 
+  it('leaves out an expiry date it cannot parse instead of throwing', () => {
+    const profile = Buffer.from(
+      provisioningProfile({ expiresAt: inDays(100) })
+        .toString('latin1')
+        .replace(/<date>[^<]*<\/date>/, '<date>2027-13-45</date>'),
+      'latin1',
+    );
+    assert.equal(parseProvisioningProfile(profile)?.expiresAt, undefined);
+    assert.equal(detect('a.mobileprovision', profile, NOW)[0]?.ruleId, RuleId.ProvisioningProfile);
+  });
+
   it('returns undefined when there is no plist (e.g. an encrypted fastlane match file)', () => {
     assert.equal(parseProvisioningProfile(Buffer.from([0x30, 0x80, 1, 2, 3])), undefined);
   });

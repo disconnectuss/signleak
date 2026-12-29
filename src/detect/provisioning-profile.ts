@@ -67,7 +67,7 @@ export function parseProvisioningProfile(content: Buffer): ProvisioningProfile |
   if (start === -1 || end === -1) return undefined;
   const plist = content.subarray(start, end).toString('utf8');
 
-  const expirationDate = valueAfterKey(plist, 'ExpirationDate', 'date');
+  const expiresAt = new Date(valueAfterKey(plist, 'ExpirationDate', 'date') ?? NaN);
   const teamId = /<key>TeamIdentifier<\/key>\s*<array>\s*<string>([^<]*)<\/string>/.exec(plist)?.[1];
   const name = valueAfterKey(plist, 'Name', 'string');
 
@@ -81,6 +81,7 @@ export function parseProvisioningProfile(content: Buffer): ProvisioningProfile |
     certificates: parseCertificates(plist),
     ...(name !== undefined && { name }),
     ...(teamId !== undefined && { teamId }),
-    ...(expirationDate !== undefined && { expiresAt: new Date(expirationDate) }),
+    // A malformed date would make toISOString() throw and abort the whole scan.
+    ...(!Number.isNaN(expiresAt.getTime()) && { expiresAt }),
   };
 }

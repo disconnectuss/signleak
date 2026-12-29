@@ -12,6 +12,9 @@ export const BINARY_SNIFF_BYTES = 8000;
 
 export const GIT_MAX_BUFFER = 512 * 1024 * 1024;
 
+/** History blobs read per `git cat-file` call: at HISTORY_BLOB_LIMIT each, a batch stays well under GIT_MAX_BUFFER. */
+export const HISTORY_READ_BATCH = 256;
+
 /** A provisioning profile or certificate expiring within this many days is reported as expiring soon. */
 export const EXPIRY_WARNING_DAYS = 30;
 
